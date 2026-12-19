@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SailBible
+Comment=King James Bible with the One Year Bible reading plan
+Icon=harbour-sailbible
+Exec=sailfish-qml harbour-sailbible
+X-Nemo-Application-Type=silica-qt5
+
+[X-Sailjail]
+OrganizationName=io.github.isaakrichards
+ApplicationName=harbour-sailbible
+Permissions=

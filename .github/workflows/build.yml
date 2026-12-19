@@ -1,0 +1,106 @@
+name: Build and release
+
+# Every push to main is checked, packaged as a noarch RPM for Sailfish OS and
+# published as a GitHub release. Pull requests and other branches get the
+# same checks and package, without a release.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: QML checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qtdeclarative5-dev-tools libgl1 libegl1 libfontconfig1 libxkbcommon0 libdbus-1-3
+          python3 -m pip install --break-system-packages PyQt5
+
+      - name: Lint QML and JavaScript
+        run: |
+          QMLLINT=$(command -v qmllint || echo /usr/lib/qt5/bin/qmllint)
+          find qml -name '*.qml' ! -path 'qml/data/*' -print0 | xargs -0 "$QMLLINT"
+          "$QMLLINT" qml/data/plan.js qml/data/books.js
+
+      - name: Smoke test every page on a stand-in Silica
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 tests/smoke.py
+
+  package:
+    name: Sailfish OS RPM
+    needs: check
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install rpmbuild
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Number the package by build
+        # A rising version lets the phone install each build as an update.
+        id: version
+        run: echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build RPM
+        run: |
+          rpmbuild -bb rpm/harbour-sailbible.spec \
+            --define "_srcdir $PWD" \
+            --define "_topdir $PWD/rpmbuild" \
+            --define "app_version ${{ steps.version.outputs.version }}" \
+            --define "app_release 1"
+          mkdir -p dist
+          cp rpmbuild/RPMS/noarch/*.rpm dist/
+          rpm -qpi dist/*.rpm
+          rpm -qpR dist/*.rpm
+          rpm -qpl dist/*.rpm | grep -v '/qml/data/b'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harbour-sailbible-rpm
+          path: dist/*.rpm
+
+  release:
+    name: Publish release
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: harbour-sailbible-rpm
+          path: dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          {
+            echo "Build ${VERSION} from ${GITHUB_SHA::7}"
+            echo
+            echo "${COMMIT_MESSAGE}"
+            echo
+            echo "Install on the phone: download the .rpm and open it, or run"
+            echo '`devel-su pkcon install-local harbour-sailbible-*.noarch.rpm`'
+          } > notes.md
+          gh release create "v${VERSION}" dist/*.rpm \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "SailBible ${VERSION}" \
+            --notes-file notes.md
