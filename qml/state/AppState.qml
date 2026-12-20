@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick 2.0
-import QtQuick.LocalStorage 2.0
+import Nemo.Configuration 1.0
 import Sailfish.Silica 1.0
 import "../data/plan.js" as Plan
 import "../data/books.js" as Books
@@ -20,7 +20,6 @@ QtObject {
 
     property var _done: ({})
     property var _books: ({})
-    property var _db: null
 
     property Timer _clock: Timer {
         // Keeps "today" right when the app stays open past midnight.
@@ -94,8 +93,7 @@ QtObject {
             return
         if (done) _done[key] = true
         else delete _done[key]
-        _exec(done ? "INSERT OR REPLACE INTO done(day, part) VALUES(?, ?)"
-                   : "DELETE FROM done WHERE day = ? AND part = ?", [dayIndex, part])
+        _saveDone()
         revision++
     }
 
@@ -106,7 +104,7 @@ QtObject {
 
     function resetProgress() {
         _done = {}
-        _exec("DELETE FROM done", [])
+        _saveDone()
         revision++
     }
 
@@ -124,46 +122,61 @@ QtObject {
     }
 
     // --- storage --------------------------------------------------------
+    // Saved with Nemo.Configuration (dconf), which every Sailfish OS phone has.
 
-    function _exec(sql, args) {
-        if (!_db) return
-        try {
-            _db.transaction(function(tx) { tx.executeSql(sql, args) })
-        } catch (e) {
-            console.warn("SailBible: storage error", e)
-        }
+    property ConfigurationValue _doneStore: ConfigurationValue {
+        key: "/apps/harbour-sailbible/done"
+        defaultValue: ""
+    }
+    property ConfigurationValue _fontStore: ConfigurationValue {
+        key: "/apps/harbour-sailbible/fontPx"
+        defaultValue: 0
+    }
+    property ConfigurationValue _spacingStore: ConfigurationValue {
+        key: "/apps/harbour-sailbible/versePerLine"
+        defaultValue: true
+    }
+    property ConfigurationValue _bookStore: ConfigurationValue {
+        key: "/apps/harbour-sailbible/lastBook"
+        defaultValue: -1
+    }
+    property ConfigurationValue _chapterStore: ConfigurationValue {
+        key: "/apps/harbour-sailbible/lastChapter"
+        defaultValue: 1
+    }
+
+    function _saveDone() {
+        var keys = []
+        for (var k in _done)
+            keys.push(k)
+        _doneStore.value = keys.join(",")
     }
 
     function _set(key, value) {
-        _exec("INSERT OR REPLACE INTO settings(k, v) VALUES(?, ?)", [key, String(value)])
+        if (key === "fontPx") _fontStore.value = value
+        else if (key === "versePerLine") _spacingStore.value = value === 1
+        else if (key === "lastBook") _bookStore.value = value
+        else if (key === "lastChapter") _chapterStore.value = value
     }
 
     Component.onCompleted: {
-        try {
-            _db = LocalStorage.openDatabaseSync("SailBible", "", "SailBible reading progress", 100000)
-            var done = {}
-            var settings = {}
-            _db.transaction(function(tx) {
-                tx.executeSql("CREATE TABLE IF NOT EXISTS done(day INTEGER, part INTEGER, PRIMARY KEY(day, part))")
-                tx.executeSql("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)")
-                var rows = tx.executeSql("SELECT day, part FROM done").rows
-                for (var i = 0; i < rows.length; i++)
-                    done[rows.item(i).day * 10 + rows.item(i).part] = true
-                rows = tx.executeSql("SELECT k, v FROM settings").rows
-                for (i = 0; i < rows.length; i++)
-                    settings[rows.item(i).k] = rows.item(i).v
-            })
-            _done = done
-            if (settings.fontPx) fontPx = parseInt(settings.fontPx)
-            if (settings.versePerLine !== undefined) versePerLine = settings.versePerLine === "1"
-            if (settings.lastBook !== undefined) {
-                lastBook = parseInt(settings.lastBook)
-                lastChapter = parseInt(settings.lastChapter)
-                hasLastRead = true
-            }
-            revision++
-        } catch (e) {
-            console.warn("SailBible: progress will not be saved:", e)
+        var done = {}
+        var saved = String(_doneStore.value || "")
+        if (saved.length > 0) {
+            var keys = saved.split(",")
+            for (var i = 0; i < keys.length; i++)
+                if (keys[i] !== "") done[parseInt(keys[i])] = true
         }
+        _done = done
+        var px = parseInt(_fontStore.value)
+        if (px > 0) fontPx = px
+        versePerLine = _spacingStore.value === true || _spacingStore.value === "true"
+        var b = parseInt(_bookStore.value)
+        if (b >= 0 && b < 66) {
+            lastBook = b
+            lastChapter = Math.max(1, parseInt(_chapterStore.value) || 1)
+            hasLastRead = true
+        }
+        revision++
     }
 }

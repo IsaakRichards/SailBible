@@ -59,6 +59,7 @@ Item {
             case 3:
                 tester.grab("03-today-marked")
                 check(AppState.doneParts(AppState.todayIndex) === 2, "two parts done")
+                check(String(AppState._doneStore.value).split(",").length === 2, "progress saved")
                 page = S.push(Qt.resolvedUrl("pages/ReaderPage.qml"), { book: 18, chapter: 23 })
                 check(page.rows.length === 6, "Psalm 23 has 6 verses")
                 break

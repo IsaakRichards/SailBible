@@ -41,7 +41,7 @@ and armv7hl phones alike.
 | --- | --- |
 | `qml/harbour-sailbible.qml` | the window |
 | `qml/pages/` | Today/day, reader, plan, books, chapters, settings |
-| `qml/state/AppState.qml` | progress and settings (LocalStorage), book loading |
+| `qml/state/AppState.qml` | progress and settings (Nemo.Configuration), book loading |
 | `qml/data/` | generated: KJV text (one file per book), `books.js`, `plan.js` |
 | `tools/build_data.py` | regenerates `qml/data` from the sources below |
 | `tools/make_icons.py` | draws the launcher icon |

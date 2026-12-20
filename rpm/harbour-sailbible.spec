@@ -20,7 +20,7 @@ URL:        https://github.com/IsaakRichards/SailBible
 BuildArch:  noarch
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   libsailfishapp-launcher
-Requires:   qt5-qtdeclarative-import-localstorage
+Requires:   nemo-qml-plugin-configuration-qt5
 
 %description
 A simple King James Version Bible reader for Sailfish OS with the daily
